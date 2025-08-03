@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jeev Anksh Eco Products - AI Assistant</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/9.6.7/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.7/firebase-firestore-compat.js"></script>
+
+    <style>
+        body { font-family: 'Inter', sans-serif; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+        #chat-container { display: flex; flex-direction: column; height: 100vh; max-height: 100vh; background-color: #f3f4f6; }
+        #chat-window { display: flex; flex-direction: column; flex-grow: 1; background-image: url('https://www.toptal.com/designers/subtlepatterns/uploads/double-bubble-outline.png'); overflow: hidden; position: relative; }
+        #chat-messages, #admin-panel { flex-grow: 1; overflow-y: auto; padding: 1.5rem 1.5rem 6rem 1.5rem; scrollbar-width: thin; scrollbar-color: #a1a1aa #e5e7eb; }
+        .message-wrapper { display: flex; flex-direction: column; margin-bottom: 0.5rem; animation: message-fade-in 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94) both; }
+        @keyframes message-fade-in { 0% { opacity: 0; transform: translateY(20px) scale(0.95); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+        .message { display: flex; max-width: 75%; position: relative; }
+        .user-message { margin-left: auto; flex-direction: row-reverse; }
+        .ai-message, .system-message { margin-right: auto; }
+        .message-content { border-radius: 1.25rem; line-height: 1.6; box-shadow: 0 4px 10px rgba(0,0,0,0.05); word-wrap: break-word; }
+        .user-message .message-content { background: linear-gradient(135deg, #3b82f6, #60a5fa); color: white; border-bottom-right-radius: 0.5rem; padding: 0.6rem 1.1rem; }
+        .ai-message .message-content { background-color: #ffffff; color: #1f2937; border-bottom-left-radius: 0.5rem; padding: 0.5rem; }
+        .ai-message .message-content a { color: #2563eb; text-decoration: underline; }
+        .system-message .message-content { background-color: #fefce8; color: #a16207; border: 1px solid #fde68a; text-align: center; max-width: 100%; width: 100%; padding: 0.75rem 1.25rem; }
+        .message-avatar { width: 2.5rem; height: 2.5rem; border-radius: 9999px; display: flex; align-items: center; justify-content: center; margin: 0 0.75rem; flex-shrink: 0; background-color: #4b5563; color: white; font-weight: 600; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .ai-message .message-avatar { background-color: #166534; }
+        .suggestion-chip-container { display: flex; flex-wrap: wrap; gap: 0.75rem; padding: 0.75rem 0 0 4rem; }
+        .suggestion-chip { background-color: rgba(255,255,255,0.8); backdrop-filter: blur(5px); color: #1e40af; padding: 0.5rem 1rem; border-radius: 9999px; cursor: pointer; font-size: 0.875rem; font-weight: 500; border: 1px solid #dbeafe; transition: all 0.2s ease; }
+        .suggestion-chip:hover { background-color: #dbeafe; transform: translateY(-2px); }
+        #input-area { position: absolute; bottom: 0; left: 0; right: 0; padding: 1rem; background: transparent; }
+        #input-wrapper { background-color: #ffffff; border-radius: 1.25rem; box-shadow: 0 10px 25px rgba(0,0,0,0.1); display: flex; align-items: center; padding: 0.5rem; transition: all 0.3s ease; }
+        #send-button { background: linear-gradient(135deg, #2563eb, #3b82f6); box-shadow: 0 4px 10px rgba(59, 130, 246, 0.4); transition: all 0.2s ease-in-out; }
+        #send-button:hover { transform: scale(1.1); box-shadow: 0 6px 15px rgba(59, 130, 246, 0.5); }
+        .admin-card { background-color: white; border-radius: 1rem; padding: 2rem; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -2px rgba(0,0,0,0.05); }
+        .live-support-request { padding: 1rem; border: 1px solid #e5e7eb; border-radius: 0.5rem; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; }
+        .message-image {
+            width: 100%;
+            height: 180px;
+            object-fit: cover;
+            border-radius: 1rem 1rem 0 0;
+        }
+        .message-text-content {
+            padding: 0.75rem 1.25rem;
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <div id="chat-container">
+        <!-- Header -->
+        <header class="bg-white/80 backdrop-blur-lg shadow-sm p-4 flex items-center border-b border-gray-200 z-10 flex-shrink-0">
+            <div class="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mr-4 border-2 border-green-600">
+                 <svg id="header-icon" class="w-7 h-7 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v.01M12 6v-1m0-1H9.5a2.5 2.5 0 00-2.312 1.642M12 6h4.5a2.5 2.5 0 012.312 1.642M12 21a9 9 0 100-18 9 9 0 000 18z"></path></svg>
+            </div>
+            <div>
+                <h1 id="header-title" class="text-xl font-bold text-gray-800">Jeev Anksh AI Assistant</h1>
+                <p id="header-status" class="text-sm text-gray-500 flex items-center font-medium">
+                    <span class="w-2 h-2 bg-yellow-500 rounded-full mr-2 animate-pulse"></span>
+                    Connecting...
+                </p>
+            </div>
+        </header>
+        
+        <div id="chat-window">
+            <main id="chat-messages"></main>
+            <div id="admin-panel" class="hidden"></div>
+            <footer id="input-area">
+                <div id="input-wrapper">
+                    <input type="text" id="user-input" class="flex-grow bg-transparent text-gray-800 focus:outline-none px-4" placeholder="Ask a question...">
+                    <button id="send-button" class="text-white w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                    </button>
+                </div>
+            </footer>
+        </div>
+    </div>
+
+    <script>
+        const chatMessages = document.getElementById('chat-messages');
+        const userInput = document.getElementById('user-input');
+        const sendButton = document.getElementById('send-button');
+        const adminPanel = document.getElementById('admin-panel');
+        const headerStatus = document.getElementById('header-status');
+        const headerTitle = document.getElementById('header-title');
+        const inputArea = document.getElementById('input-area');
+        const chatWindow = document.getElementById('chat-window');
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyD5lvYCHZvCoo98wkyRrO7C4RQXUA4FU6s",
+            authDomain: "aiagent-fbfb8.firebaseapp.com",
+            projectId: "aiagent-fbfb8",
+            storageBucket: "aiagent-fbfb8.appspot.com",
+            messagingSenderId: "668332848019",
+            appId: "1:668332848019:web:a112422118dff723e4ee66",
+            measurementId: "G-YR1CSX2ZRS"
+        };
+
+        let db;
+        try {
+            if (firebaseConfig.apiKey) {
+                firebase.initializeApp(firebaseConfig);
+                db = firebase.firestore();
+            } else { throw new Error("Firebase config object is empty."); }
+        } catch (e) { console.error("Firebase initialization failed:", e); db = null; }
+
+        const API_KEY = "AIzaSyCX3ZntrczkXfadqUk2Ut-NGuu2rpSmH8E";
+        const MODEL_NAME = "gemini-2.5-flash-preview-05-20";
+        const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_NAME}:generateContent?key=${API_KEY}`;
+
+        let appState = { 
+            mode: 'chat', 
+            dynamicKnowledge: null,
+            liveSupportQueue: []
+        };
+        
+        const fullResearchKnowledgeForSync = { "corporateProfile": { "legalName": "JEEV ANKSH ECO PRODUCTS PRIVATE LIMITED", "cin": "U51909AS2012PTC011118", "incorporationDate": "2012-06-11", "companyType": "Private Limited Company, Non-Government", "roc": "ROC-Shillong", "status": "Active", "registeredAddress": "BRAHMA KUTIR, NAVAGIRI PATH, CHANDMARI, GUWAHATI, ASSAM, 781003, INDIA", "gstin": "18AACCJ8690A1ZI", "financials": { "authorizedCapital_INR": 2000000, "paidUpCapital_INR": 1109000, "lastAgmDate": "2023-09-30", "lastBalanceSheetDate": "2023-03-31" } }, "companyInfo": { "name": "Jeev Anksh Eco Products Private Limited", "philosophy": "The name 'JeevAnksh' translates to 'Ingredients of Life'. We are a restoration-based social venture founded by IIM alumni to create robust market linkages for organic and indigenous produce from Northeast India, focusing on environmental sustainability and social impact.", "mission": "To provide sustainable livelihoods for our network of over 10,000 tribal and smallholder farmers through fair trade practices, capacity-building, contract farming, and guaranteed buy-back, ensuring they receive the true value for their produce.", "businessModel": "A hybrid B2B and B2B2C model serving large organic food corporations globally and health-conscious consumers directly through our e-commerce platform.", "locations": [ { "type": "Operational Hub", "city": "Guwahati" }, { "type": "Commercial Hub", "city": "Mumbai" }, { "type": "Policy & R&D Hub", "city": "New Delhi" } ], "ecosystemSynergy": { "partnerEntity": "Farmeasy Technologies Private Limited", "partnerWebsite": "https://www.fareasy.in/", "synergyDescription": "Jeev Anksh and Farmeasy, founded by the same leadership, form a strategic ecosystem. Jeev Anksh provides market access (forward linkage), while Farmeasy provides financial inclusion through its agri-fintech platform (backward linkage), creating a de-risked and financially stable supply chain." } }, "socialImpact": { "farmerNetworkSize": "10,000+ smallholder and tribal farmer families", "landUnderCultivation_Hectares": "1000+", "farmerIncomeIncrease": "Up to 8-fold increase in income reported for associated farmers.", "communityFocus": "Majority of the network comprises tribal communities from Northeast India.", "farmerRecognition": "Network includes three 'Krishi Ratna' award-winning farmers, signifying agricultural excellence." }, "operations": { "model": "360° Farm-to-Plate", "sourcingModel": "Contract farming with guaranteed buy-back agreements.", "farmerSupport": "Provision of certified organic seeds, bio-inputs, and continuous training on organic best practices and zero-budget farming.", "supplyChainStructure": "Collaboration with 5 Farmer Producer Companies (FPCs/FPOs) for efficient aggregation and management.", "uniqueCapability": "Ability to conduct contract farming in Bhutan, offering access to produce from the world's only carbon-negative country." }, "b2bClientGateway": { "coreOperationalMandate": { "title": "Ethical Sourcing Platform for Northeast India's Agricultural Produce", "what": "Our primary aim is to function as a fully integrated, single-window platform for sourcing unique, certified organic, and indigenous agricultural products from Northeast India at scale.", "how": "We achieve this through a 360° model that includes contract farming, farmer capacity building, certified aggregation through FPOs, in-house quality control, and management of the complete export logistics chain.", "why_for_client": "For a B2B client, this model mitigates the immense logistical, quality, and compliance risks of sourcing from fragmented smallholder farms. We transform a high-potential but complex region into a reliable, transparent, and scalable source of high-value ingredients, complete with a powerful and authentic social impact story." }, "supplyChainTransparency": { "traceabilitySystem": "End-to-end batch-level traceability from the Farmer Producer Organisation (FPO) to the final processed batch, ensuring product origin can be verified.", "farmMapping": "GPS-based mapping and reporting for monitored farms within our network.", "brandTransparency": "We offer unparalleled transparency through our eco-tourism venture, allowing partners to visit the farms and meet the communities they are supporting, providing authentic content for marketing and CSR." }, "qualityControlProtocol": { "process": "Multi-stage quality control process: at farm-gate during aggregation, pre-processing, and pre-shipment.", "testing": "Regular in-house and third-party lab testing for key parameters such as curcumin content (turmeric), moisture levels, and microbial counts.", "compliance": "Strict adherence to Maximum Residue Limits (MRLs) as per NOP-USDA and EU organic standards." }, "partnershipAndValueAdd": { "offerings": [ "Provision of marketing and storytelling assets (high-quality photos, videos, farmer testimonials).", "Co-branding opportunities on retail packaging.", "Custom product development and sourcing for specific client needs.", "Detailed impact reports for use in corporate ESG and CSR reporting." ] }, "logisticsAndTrade": { "primaryShippingPort": "Kolkata Port, India", "supportedIncoterms": ["FOB (Free On Board)", "CIF (Cost, Insurance, and Freight)", "EXW (Ex Works)"], "standardPaymentTerms": "Irrevocable Letter of Credit (L/C) at sight, or Telegraphic Transfer (T/T) with a 30-50% advance and balance against shipping documents." } }, "certificationsAndCompliance": [ { "name": "NPOP (National Programme for Organic Production)", "scope": "India & EU", "certifyingBody": "SGS India", "certificateNumber": "ORG/SC/1809/001920", "validUntil": "2025-09-10" }, { "name": "NOP-USDA (National Organic Program)", "scope": "USA", "certifyingBody": "SGS India", "certificateNumber": "ORG/SC/1809/001920", "validUntil": "2025-09-10" }, { "name": "FSSAI (Food Safety and Standards Authority of India)", "scope": "India" }, { "name": "APEDA (Agricultural and Processed Food Products Export Development Authority)", "scope": "Export License" }, { "name": "DIPP Recognized Startup", "scope": "Government of India", "recognitionNumber": "DIPP2109" } ], "awardsAndRecognition": [ { "name": "National Entrepreneurship Award", "year": "2016-17", "awardedBy": "Ministry of Skill Development & Entrepreneurship, Govt. of India" }, { "name": "The Land Accelerator South Asia", "year": "2020", "organization": "World Resources Institute (WRI)", "focus": "Land Restoration" }, { "name": "NeatEhub Incubation (RAFTAAR-ABI Programme)", "year": "2019-20", "organization": "Assam Agriculture University (AAU)" }, { "name": "ZTM & BPD Unit Incubation", "year": "2016-17", "organization": "Indian Agricultural Research Institute (IARI), New Delhi" }, { "name": "IIM Indore Alumni Feature", "source": "Profiled as an impactful venture by a prestigious institution.", "url": "https://insideiim.com/iim-indore-alumnus-gunajit-brahma-is-empowering-the-farmers-of-the-north-east-through-his-venture-jeevanksh" } ], "products": [ { "name": "Lakadong Turmeric", "category": "Spice", "description": "Famous for its exceptionally high curcumin content, sourced from the Jaintia Hills in Meghalaya.", "image": "https://github.com/Dalla111/mtl100/blob/main/Gemini_Generated_Image_kag5bvkag5bvkag5.png?raw=true", "keyAttribute": "Curcumin content > 7%", "origin": "Meghalaya", "b2bInfo": { "moqMetricTons": 2, "indicativePriceInrPerKg": 175 } }, { "name": "Naga King Chilli (Bhut Jolokia)", "category": "Spice", "description": "The legendary GI-tagged Bhot Jolokia, one of the world's hottest chillies, supplied in various dried forms.", "image": "https://github.com/Dalla111/mtl100/blob/main/Gemini_Generated_Image_kag5bvkag5bvkag5.png?raw=true", "keyAttribute": "GI Tagged, Extreme Heat", "origin": "Nagaland", "b2bInfo": { "moqMetricTons": null, "indicativePriceInrPerKg": null } }, { "name": "Manipuri Black Rice (Chak-Hao)", "category": "Grain", "description": "Also known as 'Forbidden Rice', a nutrient-rich and visually stunning grain packed with antioxidants.", "image": "https://github.com/Dalla111/mtl100/blob/main/Gemini_Generated_Image_kag5bvkag5bvkag5.png?raw=true", "keyAttribute": "High in Anthocyanin", "origin": "Manipur", "b2bInfo": { "moqMetricTons": 2, "indicativePriceInrPerKg": 125 } }, { "name": "Aromatic Joha Rice", "category": "Grain", "description": "A premium, aromatic short-grain rice from Assam with a delicate scent, often preferred over Basmati.", "image": "https://github.com/Dalla111/mtl100/blob/main/Gemini_Generated_Image_kag5bvkag5bvkag5.png?raw=true", "keyAttribute": "GI Tagged, Aromatic", "origin": "Assam", "b2bInfo": { "moqMetricTons": 5, "indicativePriceInrPerKg": null } }, { "name": "Karbi Anglong Ginger", "category": "Spice", "description": "A GI-tagged ginger variety from Assam, renowned for its pungent flavor and medicinal properties.", "image": "https://github.com/Dalla111/mtl100/blob/main/Gemini_Generated_Image_kag5bvkag5bvkag5.png?raw=true", "keyAttribute": "GI Tagged, Pungent Flavor", "origin": "Assam", "b2bInfo": { "moqMetricTons": null, "indicativePriceInrPerKg": null } }, { "name": "Himalayan Cinnamon", "category": "Spice", "description": "Ethically sourced Cinnamomum tamala from Himalayan forests, ensuring ecosystem integrity.", "image": "https://github.com/Dalla111/mtl100/blob/main/Gemini_Generated_Image_kag5bvkag5bvkag5.png?raw=true", "keyAttribute": "Cinnamomum tamala", "origin": "Himalayan Foothills", "b2bInfo": { "moqMetricTons": 2, "indicativePriceInrPerKg": 95 } }, { "name": "Large Cardamom", "category": "Spice", "description": "Aromatic and flavorful large cardamom sourced from the high-altitude regions of the Northeast.", "image": "https://github.com/Dalla111/mtl100/blob/main/Gemini_Generated_Image_kag5bvkag5bvkag5.png?raw=true", "keyAttribute": "Intense Aroma", "origin": "Sikkim, Arunachal Pradesh", "b2bInfo": { "moqMetricTons": 2, "indicativePriceInrPerKg": null } } ], "services": { "consultancy": { "title": "360° Organic Farming Consultancy", "description": "We offer end-to-end consultancy services to help businesses succeed in the organic food sector, from farm analysis to market linkage.", "offerings": [ "Farm and soil analysis using GPS-based reporting", "Guidance on achieving NPOP/NOP organic certification", "Development of sustainable supply chains", "Market linkage strategies" ] }, "tourism": { "title": "Eco & Tribal Tourism", "description": "We provide unique eco and tribal tourism experiences in the Indo-Bhutan border region, offering unparalleled brand transparency and cultural immersion.", "location": "Dimakuchi, Udalguri, Assam (Bodoland Region)", "accommodation": "Treehouses and homestays with Bodo tribal families.", "activities": [ "Stays at 'Tenzing's Elephant Friendly Tea Estate'", "Trekking to a waterfall in Bhutan", "Immersive cultural experiences" ] }, "farmInputs": { "title": "Organic Farm Input Supply", "description": "Supplier of certified organic agricultural inputs to support sustainable farming.", "products": ["Bio-fertilizers (Vermicompost)", "Bio-pesticides (Neem Cake)", "Biological pest-controlling agents"] } }, "leadership": { "directors": [ { "name": "Gunajit Brahma", "designation": "Co-Founder & Director", "din": "05265496", "appointmentDate": "2012-06-11", "profile": "A National Award-winning, first-generation serial entrepreneur from the Bodo tribal community. He holds an M.Sc. in Microbiology and a PGDM from IIM Indore. He is also the co-founder of agri-fintech venture Farmeasy Technologies.", "linkedIn": "https://in.linkedin.com/in/gunajit" }, { "name": "Alok Kumar Telesphor Ekka", "designation": "Co-Founder & Director", "din": "07410127", "appointmentDate": "2016-03-01", "profile": "Co-founder of both Jeev Anksh and Farmeasy Technologies, playing a key role in the strategic development of the ecosystem." }, { "name": "Chirag Rathod Dhanwant", "designation": "Director", "din": "03392110", "appointmentDate": "2016-03-01" } ] }, "contact": { "primaryEmail": "sampark@jeevanksh.com", "registeredEmail": "MANISHDJAINCO@gmail.com", "phoneNumbers": [ { "location": "Guwahati", "number": "+91 97060 99199" }, { "location": "Mumbai", "number": "+91 91672 48583" } ], "socialMedia": [ { "platform": "LinkedIn", "url": "https://www.linkedin.com/company/jeev-anksh-eco-products-private-limited/" }, { "platform": "Facebook", "url": "https://www.facebook.com/JeevAnksh/" }, { "platform": "YouTube", "url": "https://www.youtube.com/channel/UC-GQbWd_p-0e7f7b6b1d3qA" } ], "companyLinks": [ { "name": "Official Website", "url": "https://www.jeevanksh.com/" }, { "name": "Eco-Tourism", "url": "https://www.jeevanksh.com/eco-tourism" } ] } };
+
+        window.onload = async () => {
+            if (!db) {
+                headerStatus.innerHTML = `<span class="w-2 h-2 bg-red-500 rounded-full mr-2"></span> Database Error`;
+                renderMessage('ai', { text: "Critical error: Could not connect to the database." });
+                return;
+            }
+            try {
+                const doc = await db.collection("chatbotConfig").doc("knowledge").get();
+                if (doc.exists && doc.data()) {
+                    appState.dynamicKnowledge = doc.data();
+                    console.log("Successfully loaded knowledge from Firebase.");
+                    headerStatus.innerHTML = `<span class="w-2 h-2 bg-green-500 rounded-full mr-2"></span> Online | Synced`;
+                    const suggestions = await getDynamicSuggestions();
+                    renderMessage('ai', { text: `Hello! I am the AI assistant for Jeev Anksh Eco Products. How can I help you today?`, suggestions });
+                } else {
+                    console.log("Database is empty. Please use Admin Panel to sync knowledge.");
+                    headerStatus.innerHTML = `<span class="w-2 h-2 bg-yellow-500 rounded-full mr-2"></span> Needs Setup`;
+                    renderMessage('ai', { text: `Welcome! The AI knowledge base is currently empty. An administrator needs to log in with the access code and sync the company data.` });
+                }
+            } catch (error) {
+                headerStatus.innerHTML = `<span class="w-2 h-2 bg-orange-500 rounded-full mr-2"></span> Offline Mode`;
+                console.error("Error loading knowledge:", error);
+                renderMessage('ai', { text: "I'm having trouble connecting to our central database. Functionality will be limited." });
+            }
+        };
+        
+        const linkify = (text) => {
+            const urlRegex = /(\b(https?|ftp|file):\/\/[-A-Z0-9+&@#\/%?=~_|!:,.;]*[-A-Z0-9+&@#\/%=~_|])|(\bwww\.[-A-Z0-9+&@#\/%?=~_|!:,.;]*[-A-Z0-9+&@#\/%=~_|])/ig;
+            return text.replace(urlRegex, (url) => `<a href="${url.startsWith('http') ? url : 'https://' + url}" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline">${url}</a>`);
+        };
+
+        const renderMessage = (sender, data) => {
+            const messageWrapper = document.createElement('div');
+            messageWrapper.className = 'message-wrapper';
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${sender}-message`;
+            let avatarContent = 'You';
+            if (sender === 'ai') avatarContent = 'JA';
+            if (sender === 'system') {
+                 messageDiv.innerHTML = `<div class="message-content w-full">${data.text}</div>`;
+            } else {
+                messageDiv.innerHTML = `<div class="message-avatar">${avatarContent}</div><div class="message-content"></div>`;
+                const contentDiv = messageDiv.querySelector('.message-content');
+                
+                let textToRender = (typeof data === 'string') ? data : (data.text || '');
+                
+                if (data.image) {
+                    const img = document.createElement('img');
+                    img.src = data.image;
+                    img.className = 'message-image';
+                    img.onerror = () => { img.style.display = 'none'; };
+                    contentDiv.appendChild(img);
+                }
+                
+                if (textToRender) {
+                    const textContent = document.createElement('div');
+                    textContent.className = 'message-text-content';
+                    textContent.innerHTML = `<p>${linkify(textToRender).replace(/\n/g, '<br>')}</p>`;
+                    contentDiv.appendChild(textContent);
+                }
+            }
+            
+            messageWrapper.appendChild(messageDiv);
+            if (data.suggestions) messageWrapper.appendChild(createSuggestionChips(data.suggestions));
+            chatMessages.appendChild(messageWrapper);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        };
+        
+        const createSuggestionChips = (suggestions) => { 
+            const container = document.createElement('div');
+            container.className = 'suggestion-chip-container';
+            suggestions.forEach(suggestion => {
+                const chip = document.createElement('div');
+                chip.className = 'suggestion-chip';
+                chip.textContent = suggestion;
+                chip.addEventListener('click', () => handleUserInput(suggestion));
+                container.appendChild(chip);
+            });
+            return container;
+         };
+
+        const switchMode = (mode) => {
+            appState.mode = mode;
+            chatMessages.classList.toggle('hidden', mode === 'admin');
+            adminPanel.classList.toggle('hidden', mode !== 'admin');
+            inputArea.classList.toggle('hidden', mode !== 'chat');
+
+            if (mode === 'admin') {
+                headerTitle.textContent = 'Admin & Live Support';
+                headerStatus.innerHTML = `<span class="w-2 h-2 bg-purple-500 rounded-full mr-2"></span> Admin Mode`;
+                renderAdminPanel();
+            } else {
+                headerTitle.textContent = 'Jeev Anksh AI Assistant';
+                headerStatus.innerHTML = `<span class="w-2 h-2 bg-green-500 rounded-full mr-2"></span> Online | Synced`;
+            }
+        };
+        
+        const renderAdminPanel = () => {
+            let requestsHTML = '<p class="text-gray-500">No users are currently waiting for support.</p>';
+            if (appState.liveSupportQueue.length > 0) {
+                requestsHTML = appState.liveSupportQueue.map(req => `
+                    <div class="live-support-request">
+                        <div><p class="font-semibold">User #${req.id}</p></div>
+                        <button data-id="${req.id}" class="connect-btn bg-green-600 text-white px-4 py-1 rounded-md">Connect</button>
+                    </div>`).join('');
+            }
+
+            adminPanel.innerHTML = `
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="admin-card">
+                        <h2 class="text-xl font-bold mb-2 text-gray-800">Knowledge Sync</h2>
+                        <p class="text-gray-600 mb-4">Click the button below to upload the full, pre-processed research data to the central database. This will make the AI an expert instantly. This only needs to be done once.</p>
+                        <button id="sync-btn" class="bg-blue-600 text-white px-6 py-2 rounded-md w-full hover:bg-blue-700">Sync Master Knowledge</button>
+                        <p id="sync-status" class="text-sm mt-2 text-center"></p>
+                    </div>
+                    <div class="admin-card">
+                        <h2 class="text-xl font-bold mb-2 text-gray-800">Live Support Queue</h2>
+                        <div id="live-queue">${requestsHTML}</div>
+                    </div>
+                </div>
+                 <div class="mt-6 text-center">
+                    <button id="exit-admin" class="bg-gray-700 text-white px-8 py-2 rounded-md hover:bg-gray-800">Exit Admin Panel</button>
+                 </div>
+            `;
+            document.getElementById('sync-btn').addEventListener('click', syncKnowledge);
+            document.getElementById('exit-admin').addEventListener('click', () => switchMode('chat'));
+            document.querySelectorAll('.connect-btn').forEach(btn => btn.addEventListener('click', connectToUser));
+        };
+
+        const syncKnowledge = async () => {
+            const status = document.getElementById('sync-status');
+            if (!db) {
+                status.textContent = 'Database not connected.';
+                status.className = 'text-sm mt-2 text-center text-red-600';
+                return;
+            }
+            status.textContent = 'Syncing...';
+            status.className = 'text-sm mt-2 text-center text-blue-600 animate-pulse';
+            try {
+                await db.collection("chatbotConfig").doc("knowledge").set(fullResearchKnowledgeForSync);
+                appState.dynamicKnowledge = fullResearchKnowledgeForSync;
+                status.textContent = '✅ Success! Knowledge base has been synced.';
+                status.className = 'text-sm mt-2 text-center text-green-600';
+            } catch (error) {
+                status.textContent = `Error: ${error.message}`;
+                status.className = 'text-sm mt-2 text-center text-red-600';
+                console.error("Error syncing knowledge:", error);
+            }
+        };
+
+        const connectToUser = (e) => {
+            const userId = e.target.getAttribute('data-id');
+            alert(`Connecting to User #${userId}. In a full application, this would open a private chat room.`);
+            appState.liveSupportQueue = appState.liveSupportQueue.filter(u => u.id != userId);
+            renderAdminPanel();
+        };
+        
+        async function handleUserInput(inputText) {
+            const messageText = inputText || userInput.value.trim();
+            if (messageText === '') return;
+            if (!inputText) userInput.value = '';
+
+            if (messageText === '16c21d17') { switchMode('admin'); return; }
+
+            renderMessage('user', messageText);
+            saveQuestionAsSuggestion(messageText);
+
+            if (messageText.toLowerCase().includes('live support')) {
+                const userId = Math.floor(1000 + Math.random() * 9000);
+                appState.liveSupportQueue.push({ id: userId });
+                renderMessage('system', {text: `<b>Request Sent!</b><br>You are now in the queue for live support. An agent will connect with you shortly. Your reference ID is #${userId}.`});
+                return;
+            }
+            
+            if (!appState.dynamicKnowledge) {
+                renderMessage('ai', {text: "I am currently unable to access my knowledge base. Please have an administrator sync the data."});
+                return;
+            }
+
+            if (messageText.toLowerCase().includes('product')) {
+                const products = appState.dynamicKnowledge.products || [];
+                if (products.length > 0) {
+                    renderMessage('ai', { text: "Here are the premium, exotic products we offer from Northeast India:" });
+
+                    products.forEach((product, index) => {
+                        setTimeout(() => {
+                            const productDetails = `
+                                <b>${product.name}</b><br>
+                                ${product.description}<br>
+                                ${product.keyAttribute ? `<b>Key Feature:</b> ${product.keyAttribute}<br>` : ''}
+                                ${product.origin ? `<b>Origin:</b> ${product.origin}` : ''}
+                            `;
+                            renderMessage('ai', {
+                                image: product.image,
+                                text: productDetails.trim()
+                            });
+                        }, (index + 1) * 1200);
+                    });
+                } else {
+                     renderMessage('ai', { text: "I couldn't find any product information in the database." });
+                }
+                return;
+            }
+
+            const chatbotResponse = await getChatbotResponse(messageText);
+            const suggestions = await getDynamicSuggestions();
+            let responseData = { text: chatbotResponse, suggestions };
+            
+            const products = appState.dynamicKnowledge.products || [];
+            for (const product of products) {
+                if (chatbotResponse.toLowerCase().includes(product.name.toLowerCase()) && product.image) {
+                    responseData.image = product.image;
+                    break;
+                }
+            }
+
+            renderMessage('ai', responseData);
+        }
+
+        async function getChatbotResponse(messageText) {
+             const context = `You have access to the following structured knowledge about Jeev Anksh Eco Products: ${JSON.stringify(appState.dynamicKnowledge)}.`;
+             const finalPrompt = `You are a helpful and friendly AI assistant for Jeev Anksh Eco Products. Your persona is professional, knowledgeable, and passionate about sustainability. Use the following context to answer the user's question. When you mention a source, award, social media page, or founder from the context, please include the full URL in your response. IMPORTANT: If the context does not contain the answer, do not simply state that you don't know. Instead, use your broader knowledge as a helpful AI to provide an insightful, human-like response that is relevant to the user's query about an organic food company. Acknowledge that you don't have the specific company data, but offer a general perspective or related information. Context: ${context} User Question: "${messageText}"`;
+             return await callGemini(finalPrompt);
+        }
+
+        async function callGemini(prompt) {
+            try {
+                const response = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }) });
+                if (!response.ok) throw new Error(`API Error: ${response.status}`);
+                const data = await response.json();
+                return data.candidates?.[0]?.content?.parts?.[0]?.text || "I'm sorry, I couldn't process that.";
+            } catch (error) {
+                console.error("Gemini API call failed:", error);
+                return "I'm having trouble connecting to my core intelligence right now.";
+            }
+        }
+        
+        async function saveQuestionAsSuggestion(question) {
+            if (!db || question.split(' ').length < 3) return;
+            try {
+                await db.collection('userSuggestions').add({
+                    question: question,
+                    timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                });
+            } catch (error) {
+                console.error("Error saving suggestion:", error);
+            }
+        }
+
+        async function getDynamicSuggestions() {
+            let suggestions = ["Tell me about your mission", "Show me your products"];
+            if (!db) return suggestions;
+            try {
+                const snapshot = await db.collection('userSuggestions').orderBy('timestamp', 'desc').limit(2).get();
+                const userQuestions = [];
+                snapshot.forEach(doc => userQuestions.push(doc.data().question));
+                if (userQuestions.length > 0) {
+                    suggestions = [...new Set([...userQuestions, ...suggestions])];
+                }
+            } catch (error) {
+                console.error("Error fetching suggestions:", error);
+            }
+            return suggestions.slice(0, 3);
+        }
+
+        sendButton.addEventListener('click', () => handleUserInput());
+        userInput.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                handleUserInput();
+            }
+        });
+    </script>
+</body>
+</html>
